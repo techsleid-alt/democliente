@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Control de Producción por Kilo</title>
+  <style>
+    body { font-family: Arial; background:#f4f6f9; margin:0; }
+    header { background:#1e293b; color:white; padding:15px; text-align:center; }
+    .container { padding:20px; }
+    input, button, select { padding:8px; margin:5px; }
+    table { width:100%; border-collapse:collapse; margin-top:20px; }
+    th, td { border:1px solid #ddd; padding:10px; text-align:center; }
+    th { background:#1e293b; color:white; }
+    .total { font-weight:bold; }
+    button { background:#2563eb; color:white; border:none; cursor:pointer; }
+    button:hover { background:#1d4ed8; }
+
+    @media print {
+      button, input, select, h3 { display:none; }
+      body { background:white; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h2>Control de Empleados por Kilo</h2>
+</header>
+
+<div class="container">
+  <h3>Agregar Registro</h3>
+  <input type="date" id="fecha">
+  <input type="text" id="empleado" placeholder="Empleado">
+  <input type="number" id="kilos" placeholder="Kilos">
+  <input type="number" id="pago" placeholder="Pago por kilo">
+  <button onclick="agregarRegistro()">Agregar</button>
+
+  <hr>
+
+  <h3>Respaldo de datos</h3>
+  <button onclick="exportarDatos()">⬇️ Exportar respaldo</button>
+  <input type="file" id="importar" onchange="importarDatos(event)">
+
+  <hr>
+
+  <h3>Imprimir por empleado</h3>
+  <select id="filtroEmpleado"></select>
+  <button onclick="imprimirEmpleado()">🖨️ Imprimir empleado</button>
+
+  <hr>
+
+  <h3>Reportes generales</h3>
+  <button onclick="reporteSemanal()">📅 Reporte semanal</button>
+  <button onclick="reporteMensual()">🗓️ Reporte mensual</button>
+
+  <table id="tabla">
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Empleado</th>
+        <th>Kilos</th>
+        <th>Pago/Kg</th>
+        <th>Total</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+  let datos = JSON.parse(localStorage.getItem('registros')) || [];
+
+  function guardar() {
+    localStorage.setItem('registros', JSON.stringify(datos));
+  }
+
+  function agregarRegistro() {
+    const fecha = document.getElementById('fecha').value;
+    const empleado = document.getElementById('empleado').value;
+    const kilos = parseFloat(document.getElementById('kilos').value);
+    const pago = parseFloat(document.getElementById('pago').value);
+
+    if (!fecha || !empleado || !kilos || !pago) {
+      alert('Completa todos los campos');
+      return;
+    }
+
+    const total = kilos * pago;
+
+    datos.push({ fecha, empleado, kilos, pago, total });
+    guardar();
+    mostrar();
+  }
+
+  function exportarDatos() {
+    const dataStr = JSON.stringify(datos);
+    const blob = new Blob([dataStr], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'respaldo_kilos.json';
+    a.click();
+  }
+
+  function importarDatos(event) {
+    const archivo = event.target.files[0];
+    if (!archivo) return;
+
+    const lector = new FileReader();
+    lector.onload = function(e) {
+      datos = JSON.parse(e.target.result);
+      guardar();
+      mostrar();
+      alert('Datos cargados correctamente');
+    };
+    lector.readAsText(archivo);
+  }
+
+  function mostrar() {
+    const tbody = document.querySelector('#tabla tbody');
+    const select = document.getElementById('filtroEmpleado');
+
+    tbody.innerHTML = '';
+    select.innerHTML = '<option value="">Selecciona empleado</option>';
+
+    const empleados = [...new Set(datos.map(d => d.empleado))];
+
+    empleados.forEach(emp => {
+      select.innerHTML += `<option value="${emp}">${emp}</option>`;
+    });
+
+    datos.forEach(d => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${d.fecha}</td>
+          <td>${d.empleado}</td>
+          <td>${d.kilos}</td>
+          <td>$${d.pago}</td>
+          <td class="total">$${d.total}</td>
+        </tr>
+      `;
+    });
+  }
+
+  function imprimirEmpleado() {
+    const empleado = document.getElementById('filtroEmpleado').value;
+
+    if (!empleado) {
+      alert('Selecciona un empleado');
+      return;
+    }
+
+    const registros = datos.filter(d => d.empleado === empleado);
+    generarReporte(`Reporte de ${empleado}`, registros);
+  }
+
+  function reporteSemanal() {
+    const ahora = new Date();
+    const semana = datos.filter(d => {
+      const fecha = new Date(d.fecha);
+      const diff = (ahora - fecha) / (1000 * 60 * 60 * 24);
+      return diff <= 7;
+    });
+
+    generarReporte('Reporte Semanal', semana);
+  }
+
+  function reporteMensual() {
+    const ahora = new Date();
+    const mes = datos.filter(d => {
+      const fecha = new Date(d.fecha);
+      return fecha.getMonth() === ahora.getMonth() && fecha.getFullYear() === ahora.getFullYear();
+    });
+
+    generarReporte('Reporte Mensual', mes);
+  }
+
+  function generarReporte(titulo, registros) {
+    let contenido = `<h2>${titulo}</h2>
+    <table border="1" style="width:100%; border-collapse:collapse; text-align:center;">
+    <tr>
+      <th>Fecha</th>
+      <th>Empleado</th>
+      <th>Kilos</th>
+      <th>Total</th>
+    </tr>`;
+
+    let total = 0;
+
+    registros.forEach(r => {
+      contenido += `
+        <tr>
+          <td>${r.fecha}</td>
+          <td>${r.empleado}</td>
+          <td>${r.kilos}</td>
+          <td>$${r.total}</td>
+        </tr>`;
+      total += r.total;
+    });
+
+    contenido += `
+      <tr>
+        <td colspan="3"><strong>Total General</strong></td>
+        <td><strong>$${total}</strong></td>
+      </tr>
+    </table>`;
+
+    const ventana = window.open('', '', 'width=800,height=600');
+    ventana.document.write(contenido);
+    ventana.document.close();
+    ventana.print();
+  }
+
+  mostrar();
+</script>
+
+</body>
+</html>
